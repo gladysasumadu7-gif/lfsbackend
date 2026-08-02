@@ -157,6 +157,48 @@ export async function getFileMetadata(fileId) {
   return data;
 }
 
+// Cache thumbnailLink lookups. Drive's thumbnailLink URLs are signed and
+// expire after a while, so we refresh proactively rather than caching
+// forever — same folderCache pattern used above.
+const thumbnailCache = new NodeCache({ stdTTL: 3 * 60 * 60, checkperiod: 300 });
+
+/**
+ * Returns the CDN-hosted (googleusercontent.com) thumbnail URL for a file,
+ * caching the lookup. Used so image display can redirect straight to
+ * Google's CDN instead of proxying bytes through streamFileFromDrive/this
+ * server — much faster for <img> tags, since it skips both the Drive API
+ * round trip *and* this server's bandwidth on every render.
+ */
+export async function getThumbnailLink(fileId) {
+  const cached = thumbnailCache.get(fileId);
+  if (cached) return cached;
+
+  const drive = await getDriveClient();
+  const { data } = await drive.files.get({
+    fileId,
+    fields: "thumbnailLink, mimeType",
+    ...driveScopeParams(),
+  });
+
+  if (!data.thumbnailLink) {
+    throw new Error("No thumbnail available for this file.");
+  }
+
+  thumbnailCache.set(fileId, data);
+  return data;
+}
+
+/**
+ * Drive's thumbnailLink comes back as e.g. ".../drive-storage/xxx=s220" —
+ * the trailing =sNNN controls pixel width. Swap it for a different size
+ * instead of Google's ~220px default.
+ */
+export function withThumbnailSize(thumbnailLink, size) {
+  if (!size) return thumbnailLink;
+  const clamped = Math.max(32, Math.min(Number(size) || 220, 1600));
+  return thumbnailLink.replace(/=s\d+$/, `=s${clamped}`);
+}
+
 /**
  * Uploads a Buffer to Drive and returns the created file's metadata.
  */
