@@ -4,7 +4,6 @@ import { google } from "googleapis";
 
 const PORT = 8787;
 const REDIRECT_URI = `http://localhost:${PORT}/oauth2callback`;
-
 const { OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET, FOLDER_ID, SERVICE_ACCOUNT_EMAIL } = process.env;
 
 function requireEnv(name, value) {
